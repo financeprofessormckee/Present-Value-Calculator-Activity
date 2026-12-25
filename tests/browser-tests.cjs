@@ -150,6 +150,36 @@ function ok(condition,message) { assert.ok(condition,message); checks++; }
     await page.locator('#print').evaluate(button=>{ window.print=()=>{document.body.dataset.printed='true';}; });
     await page.locator('#print').click();
     ok(await page.locator('body').getAttribute('data-printed')==='true','Print action opens browser print flow');
+    // Two accounts: the net PV, and no other lump sum, ends level with the payments.
+    const accountText=id=>page.locator(id).textContent();
+    const linesMeet=()=>page.locator('#accounts').evaluate(svg=>{
+      const dot=[...svg.querySelectorAll('.banked-dot')].at(-1), lump=svg.querySelector('.lump').getAttribute('d').split(' ').map(point=>point.slice(1).split(',').map(Number));
+      return Math.abs(lump.find(point=>Math.abs(point[0]-dot.getAttribute('cx'))<0.01)[1]-dot.getAttribute('cy'))<0.01;
+    });
+    ok(!await page.locator('#account-panel').evaluate(e=>e.open),'Accounts start collapsed');
+    await page.locator('#account-panel summary').focus(); await page.keyboard.press('Enter');
+    await page.locator('#accounts-body tr').first().waitFor({state:'visible'});
+    ok(await page.locator('#lump-sum').inputValue()==='486.85' && (await accountText('#account-result')).includes('both accounts stand at $648.00'),'Net PV ends level with the payments');
+    ok((await page.locator('#accounts-body tr').nth(3).innerText()).trim().split(/\s*\t\s*/).join('|')==='3 (last payment)|-$32.00|$1,000.00|$648.00|$0.00|$648.00','Ledger row for the last payment');
+    ok(await linesMeet(),'Chart lines meet at the last payment');
+    await page.keyboard.press('Tab');
+    ok(await page.locator('#lump-sum').evaluate(e=>document.activeElement===e),'Lump sum is the first stop in the open panel');
+    await page.keyboard.press('Control+A'); await page.keyboard.type('600'); await page.keyboard.press('Tab');
+    ok((await accountText('#live')).includes('$150.60 ahead: $798.60 against $648.00') && !await linesMeet(),'Typed offer is compared, drawn and announced');
+    await page.locator('#rate-number').fill('25');
+    ok(await page.locator('#lump-sum').inputValue()==='600' && (await accountText('#lump-working')).includes('$600.00 × (1 + 25 / 100)^3 = $1,171.88'),'Typed offer survives a rate change');
+    await page.locator('#lump-sum').fill('0.001');
+    ok(await page.locator('#lump-sum').getAttribute('aria-invalid')==='true' && (await accountText('#lump-working')).includes('$600.00'),'Invalid offer is marked and the last valid one kept');
+    await page.locator('#save-comparison').click();
+    ok(await page.locator('#comparison').isVisible() && !await page.locator('#draft-notice').isVisible(),'Invalid offer does not block the experiment');
+    await page.locator('#use-net').focus(); await page.keyboard.press('Enter');
+    ok(await page.locator('#lump-sum').getAttribute('aria-invalid')==='false' && (await accountText('#account-result')).includes('both accounts stand at -$93.75'),'Net PV button clears the offer and its error');
+    await page.locator('#lump-sum').fill('600'); await page.locator('[data-prompt="cancel"]').click();
+    ok(await page.locator('#lump-sum').inputValue()==='205.52' && (await accountText('#banked-working')).includes('$0.00 in face amounts + $331.00 in interest = $331.00'),'New example starts at its net PV and shows the interest between its dates');
+    ok((await accountText('#lump-working')).includes('$205.524958 × (1 + 10 / 100)^5 = $331.00'),'Working shows enough decimals to check on a calculator');
+    await page.locator('#full-timeline').click();
+    ok(await page.locator('#accounts-body tr').count()===31,'Accounts follow the timeline');
+    await page.locator('#fit-timeline').click(); await page.locator('#reset').click();
     for (const width of [1280,640,375,320]) {
       await page.setViewportSize({width,height:900});
       await page.locator('#save-comparison').click();
@@ -162,6 +192,7 @@ function ok(condition,message) { assert.ok(condition,message); checks++; }
     ok(a11y.violations.length===0,'Automated accessibility: '+JSON.stringify(a11y.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))));
     await page.emulateMedia({media:'print'});
     ok(await page.locator('.print-only').first().isVisible(),'Printed rows retain payment identity');
+    ok(!await page.locator('#account-panel').isVisible(),'Worksheet leaves out the two accounts');
     ok(errors.length===0,'No browser errors: '+errors.join(', '));
     console.log(checks+' browser checks, 0 failures (Chromium '+browser.version()+'); axe '+a11y.testEngine.version+', 0 violations.');
   } finally { await browser.close(); }

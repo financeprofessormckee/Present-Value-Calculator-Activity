@@ -78,6 +78,27 @@
       <p id="table-help">Select any payment to follow its shadow. Edit amounts in cents and dates in whole years. Keep 1–12 payments; zero amounts and shared dates are allowed. Factors display six decimals; totals use full precision.</p>
       <div class="table-scroll" role="region" aria-label="Cash-flow table, scroll horizontally if needed" tabindex="0"><table aria-describedby="table-help"><caption class="sr-only">Editable payments and calculated present values</caption><thead><tr><th scope="col">Select</th><th scope="col">Amount ($)</th><th scope="col">Year</th><th scope="col">Discount factor</th><th scope="col">Present value</th></tr></thead><tbody id="payments-body"></tbody></table></div>
     </section>
+    <details id="account-panel" class="panel account-panel">
+      <summary>What does the net present value mean? Test it with two accounts</summary>
+      <p>Would you trade these payments for one lump sum today? Follow both choices in accounts at the annual rate: a balance above zero earns it, and a balance below zero is charged it. The payments account takes each receipt and pays each outflow in its year. The lump-sum account starts with one amount and is left alone.</p>
+      <div class="account-layout">
+        <div>
+          <label for="lump-sum">Lump sum today ($)</label>
+          <div class="actions"><input id="lump-sum" type="number" min="-120000" max="120000" step="any" aria-describedby="lump-help lump-sum-error"><button id="use-net" type="button">Use net present value</button></div>
+          <span id="lump-sum-error" class="error"></span>
+          <p id="lump-help" class="graph-help">Starts at the net present value. Type another amount to test an offer. A negative lump sum is one you pay.</p>
+          <p id="account-result"></p>
+          <p class="formula"><strong id="value-date"></strong><br><span id="lump-working"></span><br><span id="banked-working"></span></p>
+        </div>
+        <div>
+          <div class="legend"><span><i class="banked-key" aria-hidden="true"></i> Payments account</span><span><i class="lump-key" aria-hidden="true"></i> Lump-sum account</span></div>
+          <div class="graph-scroll" role="region" aria-label="Account balance chart, scroll horizontally if needed" tabindex="0"><svg id="accounts" role="img" aria-label="Balances of the payments account and the lump-sum account by year" aria-describedby="account-result" xmlns="http://www.w3.org/2000/svg"></svg></div>
+          <p class="graph-help">Upright steps are payments; slopes are interest, earned above zero and charged below it. The years shown follow the Timeline buttons above.</p>
+        </div>
+      </div>
+      <div class="table-scroll" role="region" aria-label="Account balances by year, scroll horizontally if needed" tabindex="0"><table aria-describedby="accounts-help"><caption>Both accounts, year by year</caption><thead><tr><th scope="col">Year</th><th scope="col">Interest</th><th scope="col">Payments</th><th scope="col">Payments account</th><th scope="col">Still to come</th><th scope="col">Lump-sum account</th></tr></thead><tbody id="accounts-body"></tbody></table></div>
+      <p id="accounts-help" class="graph-help">Each payments-account balance is last year's balance plus interest and the year's payments. Still to come is what the later payments are worth in that year. In every year, the two add up to the net present value grown at the annual rate. Balances use unrounded amounts.</p>
+    </details>
     <details class="panel sensitivity-panel">
       <summary>What happens as the rate changes?</summary>
       <p>Keep the current amounts and dates fixed. Each point shows the net present value at a different annual rate. Mixed receipts and outflows can make net PV rise, fall, or turn as the rate changes.</p>

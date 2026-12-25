@@ -20,10 +20,10 @@ ok(M.calculate(cancellation).receipts>0 && M.calculate(cancellation).outflows>0,
 const pennies = {rate:10,payments:Array.from({length:12},(_,i)=>({id:'p'+i,amount:0.01,year:1}))};
 close(M.calculate(pennies).net,0.12/1.1,'No intermediate rounding');
 ok(M.calculate(pennies).net.toFixed(2)==='0.11','Rounding only at display');
-for (const [kind,invalids] of Object.entries({amount:['',null,undefined,Infinity,NaN,10000.01,-10000.01,1.001],year:['',-1,31,1.5,Infinity],rate:['',-0.1,25.1,0.05,Infinity]})) {
+for (const [kind,invalids] of Object.entries({amount:['',null,undefined,Infinity,NaN,10000.01,-10000.01,1.001],year:['',-1,31,1.5,Infinity],rate:['',-0.1,25.1,0.05,Infinity],lump:['',null,120000.01,-120000.01,0.001]})) {
   for(const v of invalids) ok(Boolean(M.validate(v,kind)),kind+' rejects '+v);
 }
-for(const [kind,vals] of Object.entries({amount:[-10000,10000,0,0.01,-0.01],year:[0,30],rate:[0,25,0.1,10.1]})) for(const v of vals) ok(!M.validate(v,kind),'Valid '+kind+' '+v);
+for(const [kind,vals] of Object.entries({amount:[-10000,10000,0,0.01,-0.01],year:[0,30],rate:[0,25,0.1,10.1],lump:[-120000,120000,119999.99,0]})) for(const v of vals) ok(!M.validate(v,kind),'Valid '+kind+' '+v);
 ok(Boolean(M.validateState({rate:10,payments:[]})),'No payments rejected');
 ok(Boolean(M.validateState({rate:10,payments:[...pennies.payments,{id:'p12',amount:0,year:0}]})),'13 rejected');
 ok(Boolean(M.validateState({rate:10,payments:[{id:'p1',amount:1,year:0},{id:'p1',amount:1,year:1}]})),'Duplicate ids rejected');

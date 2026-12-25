@@ -6,13 +6,15 @@
   else root.PresentValueModel = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var LIMITS = { minPayments: 1, maxPayments: 12, amountMax: 10000, yearMax: 30, rateMax: 25 };
+  // lumpMax is the largest net PV the page can reach: 12 payments of $10,000 today.
+  var LIMITS = { minPayments: 1, maxPayments: 12, amountMax: 10000, yearMax: 30, rateMax: 25, lumpMax: 120000 };
   function validate(value, kind) {
     if (typeof value !== 'number' && typeof value !== 'string') return 'Enter a number.';
     if (value === null || value === undefined || String(value).trim() === '' || !Number.isFinite(Number(value))) return 'Enter a number.';
     var n = Number(value);
-    if (kind === 'amount') {
-      if (Math.abs(n) > LIMITS.amountMax) return 'Use an amount from −10,000 to 10,000 dollars.';
+    if (kind === 'amount' || kind === 'lump') {
+      if (kind === 'amount' && Math.abs(n) > LIMITS.amountMax) return 'Use an amount from −10,000 to 10,000 dollars.';
+      if (kind === 'lump' && Math.abs(n) > LIMITS.lumpMax) return 'Use an amount from −120,000 to 120,000 dollars.';
       if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-7) return 'Use whole cents (at most two decimal places).';
     } else if (kind === 'year') {
       if (n < 0 || n > LIMITS.yearMax || !Number.isInteger(n)) return 'Use a whole year from 0 to 30.';

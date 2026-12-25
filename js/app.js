@@ -5,9 +5,13 @@
   var state = M.initial(), selected = 'p1', nextId = 5, activePrompt = '', drag = null;
   var Lab = window.PresentValueLab, undoStack = [], redoStack = [], lastEditKey = '';
   var comparison = null, fullTimeline = false, lockedCap = null;
+  var lumpSum = null; // null follows the net present value
   var $ = id => document.getElementById(id);
   var currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
   var money = n => currency.format(Math.abs(n) < 0.005 ? 0 : n);
+  // Up to six decimals, so a rounded net PV never contradicts the balance it grows into.
+  var preciseCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 6 });
+  var preciseMoney = n => preciseCurrency.format(Math.abs(n) < 5e-7 ? 0 : n);
   var descriptions = {
     earlier: ['Move the payment earlier than year 5. Keep its amount and the 10% rate.', 'A positive payment received earlier has a greater present value at a positive rate.'],
     rate: ['Raise the rate above 10%. Keep the $1,000 payment at year 5.', 'A higher discount rate lowers the present value of a future receipt.'],
@@ -24,7 +28,7 @@
     $('prompt-instruction').textContent = activePrompt ? descriptions[activePrompt][0] : 'Choose a prompt to load its starting example.';
     $('check-prompt').disabled = !activePrompt;
     $('prediction').hidden = !activePrompt;
-    var predictions = {earlier:'Predict: will the payment’s present value rise, fall, or stay the same?',rate:'Predict: what will happen to today’s value when the discount rate rises?',zero:'Predict: when the rate is zero, does timing still change present value?',cancel:'Predict: why do equal opposite payments on different dates fail to cancel?'};
+    var predictions = {earlier:'Predict: will the payment’s present value rise, fall, or stay the same?',rate:'Predict: what will happen to today’s value when the discount rate rises?',zero:'Predict: when the rate is zero, does timing still change present value?',cancel:'Predict: why do equal opposite payments on different dates fail to cancel? Check your answer with the two accounts above.'};
     $('prediction').textContent = predictions[activePrompt] || '';
     document.querySelectorAll('[data-prompt]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.prompt === activePrompt)));
   }
@@ -34,15 +38,17 @@
     lastEditKey = ''; error($('rate-number'),''); buildTable(false); syncPrompt();
     $('prompt-feedback').textContent = ''; clearPrompt(); render();
   }
+  // The lump sum is a what-if beside the experiment, so a mistake there blocks nothing else.
+  function invalidEntry() { return document.querySelector('input[aria-invalid="true"]:not(#lump-sum)'); }
   function requireValid() {
-    var invalid = document.querySelector('input[aria-invalid="true"]');
+    var invalid = invalidEntry();
     if (invalid) { invalid.focus(); announce('Correct the marked input first. The results still use its last valid value.'); return false; }
     return true;
   }
   function error(input, message) {
     input.setAttribute('aria-invalid', message ? 'true' : 'false');
     $(input.id+'-error').textContent = message;
-    $('draft-notice').hidden = !document.querySelector('input[aria-invalid="true"]');
+    $('draft-notice').hidden = !invalidEntry();
   }
   function clearPrompt() { if (activePrompt) $('prompt-feedback').textContent = 'Not yet checked. '+descriptions[activePrompt][0]; }
   function buildTable(preserve) {
@@ -56,7 +62,7 @@
     drafts.forEach(function(draft,id) { var input = $(id); if (input) { input.value = draft.value; error(input,draft.error); } });
   }
   function render() {
-    $('draft-notice').hidden = !document.querySelector('input[aria-invalid="true"]');
+    $('draft-notice').hidden = !invalidEntry();
     var result = M.calculate(state), p = result.payments.find(p => p.id === selected);
     result.payments.forEach(function (p) {
       var row = $('payments-body').querySelector('[data-id="'+p.id+'"]');
@@ -90,6 +96,7 @@
     $('undo').disabled = undoStack.length === 0;
     $('redo').disabled = redoStack.length === 0;
     syncPrompt(); renderComparison();
+    if ($('account-panel').open) renderAccounts();
     if (document.querySelector('.sensitivity-panel').open) renderSensitivity();
   }
   function select(id) { selected = id; render(); announce($('selection').textContent); }
@@ -121,13 +128,13 @@
   $('later').addEventListener('click',function() { move(Math.min(30,state.payments.find(p => p.id === selected).year+1)); if ($('later').disabled) $('earlier').focus(); announce($('selection').textContent); });
   $('add').addEventListener('click',function() { remember(); var p = { id:'p'+nextId++,amount:1000,year:5 }; state.payments.push(p); selected = p.id; clearPrompt(); buildTable(); render(); $('amount-'+p.id).focus(); announce('Payment added. '+$('selection').textContent); });
   $('remove').addEventListener('click',function() { remember(); var index = state.payments.findIndex(p => p.id === selected); state.payments.splice(index,1); selected = state.payments[Math.min(index,state.payments.length-1)].id; clearPrompt(); buildTable(); render(); $('payments-body').querySelector('[data-select="'+selected+'"]').focus(); announce('Payment removed. '+$('selection').textContent); });
-  function load(newState) { state = newState; selected = state.payments[0].id; nextId = Math.max(...state.payments.map(p => Number(p.id.slice(1))))+1; error($('rate-number'),''); buildTable(false); render(); }
+  function load(newState) { state = newState; lumpSum = null; error($('lump-sum'),''); selected = state.payments[0].id; nextId = Math.max(...state.payments.map(p => Number(p.id.slice(1))))+1; error($('rate-number'),''); buildTable(false); render(); }
   $('reset').addEventListener('click',function() { remember(); activePrompt = ''; $('prompt-instruction').textContent = 'Choose a prompt to load its starting example.'; $('prompt-feedback').textContent = ''; $('check-prompt').disabled = true; load(M.initial()); announce('Starting investment restored. Net present value '+$('net').textContent+'.'); });
   document.querySelectorAll('[data-prompt]').forEach(function(button) { button.addEventListener('click',function() {
     remember(); activePrompt = button.dataset.prompt; load(M.scenario(activePrompt)); $('prompt-instruction').textContent = descriptions[activePrompt][0]; clearPrompt(); $('check-prompt').disabled = false; $('rate-number').focus(); announce('Prompt loaded. '+descriptions[activePrompt][0]);
   }); });
   $('check-prompt').addEventListener('click',function() {
-    var invalid = document.querySelector('input[aria-invalid="true"]');
+    var invalid = invalidEntry();
     if (invalid) { announce('Correct the marked input before checking.'); invalid.focus(); return; }
     var done = M.checkPrompt(activePrompt,state);
     var message = (done ? 'Done. ' : 'Not yet. '+descriptions[activePrompt][0]+' ')+descriptions[activePrompt][1];
@@ -204,6 +211,29 @@
     $('comparison-summary').textContent='Saved: '+comparison.payments.length+' payment(s) at '+comparison.rate+'%. Current: '+state.payments.length+' payment(s) at '+state.rate+'%. Change means current minus saved.';
     $('saved-schedule').textContent=comparison.payments.map((p,i)=>'Payment '+(i+1)+': '+money(p.amount)+' at year '+p.year+'.').join(' ');
   }
+  function renderAccounts() {
+    var accounts=Lab.accounts(state,lumpSum,Number($('graph').dataset.yearMax)), end=accounts.rows[accounts.last];
+    var input=$('lump-sum'), net=accounts.net, gap=end.lump-end.balance, gapToday=Math.abs(accounts.lump-net);
+    if (lumpSum===null && input!==document.activeElement && input.getAttribute('aria-invalid')!=='true') input.value=(Math.abs(net)<0.005 ? 0 : net).toFixed(2);
+    $('account-result').textContent='After the last payment, '+(accounts.last===0 ? 'which is today' : 'in year '+accounts.last)+', '+(Math.abs(gap)<0.005 ?
+      'both accounts stand at '+money(end.balance)+'. That is what a net present value of '+money(net)+' means: at '+state.rate+'%, that much today is worth the same as all the payments together.' :
+      'the lump-sum account is '+money(Math.abs(gap))+(gap>0 ? ' ahead: ' : ' behind: ')+money(end.lump)+' against '+money(end.balance)+'. At '+state.rate+'%, '+money(accounts.lump)+' today is worth '+(gap>0 ? 'more' : 'less')+' than the payments. The gap is worth '+(gapToday<0.005 ? 'less than a cent' : money(gapToday))+' today: '+(gap>0 ? 'the lump sum minus the net present value.' : 'the net present value minus the lump sum.'));
+    $('value-date').textContent=accounts.last===0 ? 'Value today' : 'Future value in year '+accounts.last;
+    $('lump-working').textContent='Lump sum: '+preciseMoney(accounts.lump)+' × (1 + '+state.rate+' / 100)^'+accounts.last+' = '+money(end.lump);
+    $('banked-working').textContent='Payments: '+money(accounts.nominal)+' in face amounts '+(accounts.interest<0 ? '− ' : '+ ')+money(Math.abs(accounts.interest))+' in interest = '+money(end.balance);
+    G.renderAccounts($('accounts'),accounts,money);
+    $('accounts-body').innerHTML=accounts.rows.map(row=>'<tr><th scope="row">'+row.year+(row.year===accounts.last ? ' (last payment)' : '')+'</th><td>'+[row.interest,row.paid,row.balance,row.later,row.lump].map(money).join('</td><td>')+'</td></tr>').join('');
+  }
+  $('account-panel').addEventListener('toggle',function(e) { if(e.target.open) renderAccounts(); });
+  function updateLump(input) {
+    var message=M.validate(input.value,'lump');
+    error(input,message);
+    if (message) { announce(message+' The accounts keep the last valid lump sum.'); return false; }
+    lumpSum=Number(input.value); renderAccounts(); return true;
+  }
+  $('lump-sum').addEventListener('input',function(e) { updateLump(e.target); });
+  $('lump-sum').addEventListener('change',function(e) { if (updateLump(e.target)) announce($('account-result').textContent); });
+  $('use-net').addEventListener('click',function() { lumpSum=null; error($('lump-sum'),''); renderAccounts(); announce($('account-result').textContent); });
   function renderSensitivity() {
     var points=Lab.sensitivity(state), values=points.map(p=>p.net), min=Math.min(0,...values), max=Math.max(0,...values);
     var spread=max-min || 1; min-=spread*0.12; max+=spread*0.12;

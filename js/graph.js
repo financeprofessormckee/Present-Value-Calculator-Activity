@@ -65,11 +65,47 @@
     var summary=result.payments.map((p,i) => 'Payment '+(i+1)+': '+p.amount.toFixed(2)+' dollars at year '+p.year+', present value '+p.pv.toFixed(2)+' dollars.').join(' ');
     document.getElementById('graph-summary').textContent='Bars show face amounts as outlines and present values as hatching. Positive and negative present values stack separately at today. '+summary+' Net present value '+result.net.toFixed(2)+' dollars. The table and formula below provide the same values.';
   }
+  // Two account balances over time. Within a year a balance only earns interest; payments are upright steps.
+  function renderAccounts(svg, accounts, money) {
+    var left = 128, right = 880, top = 44, bottom = 330;
+    var rows = accounts.rows, horizon = rows.length-1, last = accounts.last;
+    var banked = [[0,0]], lump = rows.map(row => [row.year,row.lump]);
+    rows.forEach(row => banked.push([row.year,row.balance-row.paid],[row.year,row.balance]));
+    var values = banked.concat(lump).map(point => point[1]);
+    var low = Math.min(...values), high = Math.max(...values), room = (high-low || 1)/4;
+    // Round the gridlines to 1, 2 or 5 times a power of ten, and never finer than a cent.
+    var magnitude = Math.pow(10,Math.floor(Math.log10(room)));
+    var step = Math.max(0.01,[1,2,5,10].map(n => n*magnitude).find(n => n >= room));
+    var lowest = Math.floor(low/step), highest = Math.max(lowest+1,Math.ceil(high/step));
+    var x = year => left+year/horizon*(right-left);
+    var y = value => bottom-(value/step-lowest)/(highest-lowest)*(bottom-top);
+    var dollars = new Intl.NumberFormat('en-US', { style:'currency', currency:'USD', maximumFractionDigits:step < 1 ? 2 : 0 });
+    var parts = [];
+    function text(a,b,t,anchor) { parts.push('<text x="'+a+'" y="'+b+'" text-anchor="'+anchor+'">'+t+'</text>'); }
+    function line(a,b,c,d,cls) { parts.push('<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" class="'+cls+'"/>'); }
+    function curve(points,cls) { parts.push('<path class="'+cls+'" d="'+points.map((point,i) => (i ? 'L' : 'M')+x(point[0])+','+y(point[1])).join(' ')+'"/>'); }
+    function dot(year,value,cls) { parts.push('<circle class="'+cls+'" cx="'+x(year)+'" cy="'+y(value)+'" r="6"/>'); }
+    for (var tick=lowest; tick<=highest; tick++) {
+      line(left,y(tick*step),right,y(tick*step),tick === 0 ? 'axis' : 'grid');
+      text(left-10,y(tick*step)+5,dollars.format(tick*step),'end');
+    }
+    for (var year=0; year<=horizon; year+=(horizon <= 10 ? 1 : 5)) text(x(year),bottom+25,year,'middle');
+    text((left+right)/2,bottom+55,'Years from today (0 = today)','middle');
+    line(x(last),top-14,x(last),bottom,'last-guide');
+    text(x(last),top-22,'Last payment',last === 0 ? 'start' : last === horizon ? 'end' : 'middle');
+    curve(banked,'banked'); curve(lump,'lump');
+    rows.forEach(row => { if (row.paid !== 0) dot(row.year,row.balance,'banked-dot'); });
+    dot(0,accounts.lump,'lump-dot');
+    var width = (right-left)/horizon;
+    rows.forEach(row => parts.push('<rect x="'+(x(row.year)-width/2)+'" y="'+top+'" width="'+width+'" height="'+(bottom-top)+'" class="year-area"><title>Year '+row.year+': payments account '+money(row.balance)+', lump-sum account '+money(row.lump)+'</title></rect>'));
+    svg.setAttribute('viewBox','0 0 900 400');
+    svg.innerHTML = parts.join('');
+  }
   function yearAt(svg,clientX) {
     var pt=svg.createSVGPoint(); pt.x=clientX; pt.y=0;
     var local=pt.matrixTransform(svg.getScreenCTM().inverse());
     // Keep fractional, unclamped pointer positions so offset bars drag correctly at both edges.
     return (local.x-X0)/(X1-X0)*Number(svg.dataset.yearMax || 30);
   }
-  window.PresentValueGraph={render:render,yearAt:yearAt};
+  window.PresentValueGraph={render:render,renderAccounts:renderAccounts,yearAt:yearAt};
 })();

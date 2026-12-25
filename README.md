@@ -19,6 +19,9 @@ This activity is a browser adaptation of Proposal 24 in David Friedman's
 
 * **Discounting:** PV = amount / (1 + r)^year, whole years 0–30, annual rates 0–25%.
 * **Cash flows:** 1–12 signed payments; totals use full precision.
+* **Two-account check:** an optional panel follows the payments and a lump sum forward at the annual rate,
+  which is also charged on a balance below zero. With the net PV as the lump sum, the two balances are equal
+  from the last payment on.
 * **Self-checks:** four optional prompts, no score.
 
 The full model, its adaptations from Friedman's description, and acceptance cases are in
